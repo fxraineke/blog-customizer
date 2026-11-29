@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   backgroundColors,
   contentWidthArr,
@@ -15,10 +15,44 @@ import { Select } from 'src/ui/select';
 import { Separator } from 'src/ui/separator';
 import { Text } from 'src/ui/text';
 
-import type { FormEvent } from 'react';
+import type { FormEvent, RefObject } from 'react';
 import type { ArticleStateType, OptionType } from 'src/constants/articleProps';
 
 import styles from './ArticleParamsForm.module.scss';
+
+type UseSidebarCloseParams = {
+  isOpen: boolean;
+  rootRef: RefObject<HTMLDivElement | null>;
+  onClose: () => void;
+};
+
+const useSidebarClose = ({ isOpen, rootRef, onClose }: UseSidebarCloseParams): void => {
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const handleOutsideClick = (event: MouseEvent): void => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) {
+        onClose();
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return (): void => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose, rootRef]);
+};
 
 type ArticleParamsFormProps = {
   articleState: ArticleStateType;
@@ -29,48 +63,32 @@ export const ArticleParamsForm = ({
   articleState,
   onApply,
 }: ArticleParamsFormProps): React.JSX.Element => {
-  const [isOpen, setIsOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [formState, setFormState] = useState<ArticleStateType>(articleState);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
+  const handleSidebarClose = useCallback((): void => {
+    setIsSidebarOpen(false);
+  }, []);
 
-    const handleOutsideClick = (event: MouseEvent): void => {
-      if (
-        event.target instanceof Node &&
-        !containerRef.current?.contains(event.target)
-      ) {
-        setIsOpen(false);
-      }
-    };
-
-    document.addEventListener('mousedown', handleOutsideClick);
-
-    return (): void => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-    };
-  }, [isOpen]);
+  useSidebarClose({
+    isOpen: isSidebarOpen,
+    rootRef: containerRef,
+    onClose: handleSidebarClose,
+  });
 
   const handleToggle = (): void => {
-    if (!isOpen) {
-      setFormState(articleState);
-    }
-
-    setIsOpen(!isOpen);
+    setIsSidebarOpen((currentIsOpen) => !currentIsOpen);
   };
 
-  const handleOptionChange = (
-    option: OptionType,
-    optionName: keyof ArticleStateType
-  ): void => {
-    setFormState((currentState) => ({
-      ...currentState,
-      [optionName]: option,
-    }));
-  };
+  const handleOptionChange =
+    (optionName: keyof ArticleStateType) =>
+    (option: OptionType): void => {
+      setFormState((currentState) => ({
+        ...currentState,
+        [optionName]: option,
+      }));
+    };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -85,8 +103,12 @@ export const ArticleParamsForm = ({
 
   return (
     <div ref={containerRef}>
-      <ArrowButton isOpen={isOpen} onClick={handleToggle} />
-      <aside className={clsx(styles.container, { [styles.container_open]: isOpen })}>
+      <ArrowButton isOpen={isSidebarOpen} onClick={handleToggle} />
+      <aside
+        className={clsx(styles.container, {
+          [styles.container_open]: isSidebarOpen,
+        })}
+      >
         <form className={styles.form} onSubmit={handleSubmit} onReset={handleReset}>
           <Text as="h2" size={31} weight={800} uppercase>
             Задайте параметры
@@ -95,33 +117,33 @@ export const ArticleParamsForm = ({
             title="Шрифт"
             options={fontFamilyOptions}
             selected={formState.fontFamilyOption}
-            onChange={(option) => handleOptionChange(option, 'fontFamilyOption')}
+            onChange={handleOptionChange('fontFamilyOption')}
           />
           <RadioGroup
             title="Размер шрифта"
             name="font-size"
             options={fontSizeOptions}
             selected={formState.fontSizeOption}
-            onChange={(option) => handleOptionChange(option, 'fontSizeOption')}
+            onChange={handleOptionChange('fontSizeOption')}
           />
           <Select
             title="Цвет шрифта"
             options={fontColors}
             selected={formState.fontColor}
-            onChange={(option) => handleOptionChange(option, 'fontColor')}
+            onChange={handleOptionChange('fontColor')}
           />
           <Separator />
           <Select
             title="Цвет фона"
             options={backgroundColors}
             selected={formState.backgroundColor}
-            onChange={(option) => handleOptionChange(option, 'backgroundColor')}
+            onChange={handleOptionChange('backgroundColor')}
           />
           <Select
             title="Ширина контента"
             options={contentWidthArr}
             selected={formState.contentWidth}
-            onChange={(option) => handleOptionChange(option, 'contentWidth')}
+            onChange={handleOptionChange('contentWidth')}
           />
           <div className={styles.bottomContainer}>
             <Button title="Сбросить" htmlType="reset" type="clear" />
